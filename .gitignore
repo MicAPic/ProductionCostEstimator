@@ -42,3 +42,11 @@ secrets.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Private documents
+Docs/*
+
+# SQLite
+*.db
+*.db-shm
+*.db-wal
