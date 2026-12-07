@@ -68,20 +68,43 @@ public sealed record CalculationInput(
     ExtrasInput? Extras = null);
 
 /// <summary> Строка расшифровки расчёта. </summary>
-/// <remarks> <c>Amount = Quantity × UnitPrice</c>. </remarks>
+/// <remarks> <c>Amount = Quantity × UnitPrice</c>. Текст строки собирает <see cref="CalculationTextFormatter" />. </remarks>
 /// <param name="Code"> Код строки из <see cref="LineCodes" />. </param>
-/// <param name="Description"> Человекочитаемое описание. </param>
 /// <param name="Quantity"> Количество: часы или доля ставки. </param>
 /// <param name="UnitPrice"> Цена единицы, руб. </param>
 /// <param name="Amount"> Сумма строки, руб. </param>
 public sealed record BreakdownLine(
     string Code,
-    string Description,
     decimal Quantity,
     decimal UnitPrice,
     decimal Amount);
 
+/// <summary> Нарушение условий профсоюза, найденное при расчёте. </summary>
+public enum CalculationWarning
+{
+    /// <summary> Отдых между сменами меньше абсолютного минимума. </summary>
+    RestBelowAbsoluteMinimum,
+}
+
+/// <summary> Основания для оплаты такси. </summary>
+[Flags]
+public enum TaxiReasons
+{
+    /// <summary> Такси не положено. </summary>
+    None = 0,
+
+    /// <summary> Ранний вызов на площадку. </summary>
+    EarlyCall = 1,
+
+    /// <summary> Позднее окончание смены. </summary>
+    LateEnd = 2,
+
+    /// <summary> Слишком длинная смена. </summary>
+    LongShift = 4,
+}
+
 /// <summary> Результат расчёта стоимости смены. </summary>
+/// <remarks> Только числа и признаки; тексты собирает <see cref="CalculationTextFormatter" />. </remarks>
 /// <param name="ShiftPeriod"> Дневная или ночная смена. </param>
 /// <param name="NormHours"> Норма смены в часах с учётом обеда. </param>
 /// <param name="WorkedHours"> Фактически отработанные часы. </param>
@@ -89,9 +112,9 @@ public sealed record BreakdownLine(
 /// <param name="Lines"> Строки расшифровки. </param>
 /// <param name="Multiplier"> Множитель тарифа (1 или 2). </param>
 /// <param name="Total"> Итоговая сумма, руб. </param>
-/// <param name="Formula"> Формула расчёта одной строкой. </param>
+/// <param name="RestHours"> Отдых перед сменой в часах; нет, если предыдущая смена не задана. </param>
 /// <param name="Warnings"> Нарушения условий профсоюза. </param>
-/// <param name="Notes"> Подсказки о выплатах, не вошедших в сумму. </param>
+/// <param name="TaxiReasons"> Основания для оплаты такси. </param>
 public sealed record CalculationResult(
     ShiftPeriod ShiftPeriod,
     decimal NormHours,
@@ -100,7 +123,31 @@ public sealed record CalculationResult(
     IReadOnlyList<BreakdownLine> Lines,
     decimal Multiplier,
     decimal Total,
+    decimal? RestHours,
+    IReadOnlyList<CalculationWarning> Warnings,
+    TaxiReasons TaxiReasons);
+
+/// <summary> Часть слагаемого формулы: подпись и значение. </summary>
+/// <param name="Caption"> Подпись, например «переработка»; нет у продолжения диапазона. </param>
+/// <param name="Value"> Значение, например «2 ч по 4 800». </param>
+public sealed record FormulaPart(string? Caption, string Value);
+
+/// <summary> Слагаемое формулы. </summary>
+/// <remarks> Слагаемое с <see cref="Suffix" /> выводится в скобках: «(a + b) вдвойне». </remarks>
+/// <param name="Parts"> Части слагаемого. </param>
+/// <param name="Suffix"> Подпись после скобок; нет у обычного слагаемого. </param>
+public sealed record FormulaTerm(IReadOnlyList<FormulaPart> Parts, string? Suffix);
+
+/// <summary> Тексты результата расчёта. </summary>
+/// <param name="LineDescriptions"> Описания строк расшифровки в порядке <see cref="CalculationResult.Lines" />. </param>
+/// <param name="Formula"> Формула расчёта одной строкой. </param>
+/// <param name="FormulaTerms"> Слагаемые формулы для отрисовки. </param>
+/// <param name="Warnings"> Нарушения условий профсоюза. </param>
+/// <param name="Notes"> Подсказки о выплатах, не вошедших в сумму. </param>
+public sealed record CalculationText(
+    IReadOnlyList<string> LineDescriptions,
     string Formula,
+    IReadOnlyList<FormulaTerm> FormulaTerms,
     IReadOnlyList<string> Warnings,
     IReadOnlyList<string> Notes);
 

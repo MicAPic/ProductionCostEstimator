@@ -13,7 +13,6 @@
     DoubleTariff: COLORS.none, Cancellation: COLORS.ot3, Break: COLORS.brk,
     LoadingRepresentative: COLORS.extra, GripDelivery: COLORS.extra,
   };
-  const SHIFT_CODES = ['BaseShift', 'LoadingHalfShift', 'Overtime1', 'Overtime2', 'Overtime3'];
   const OT_CODES = ['Overtime1', 'Overtime2', 'Overtime3'];
   const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
@@ -153,8 +152,6 @@
   }
 
   // ---------- подписи ----------
-  const kindTitle = (kind) => (kind === 'TechRecce' ? 'Техосмотр' : kind === 'Loading' ? 'Погрузка дольше 4 ч' : 'Смена');
-
   // Колонка «Сколько»: часы, доля ставки или штуки, по коду строки.
   function quantity(line) {
     const q = Number(line.quantity);
@@ -166,47 +163,20 @@
     }
   }
 
-  function terms(r, s) {
-    const lines = r.lines;
-    const shift = [];
-    let firstOt = true;
-    lines.filter((l) => SHIFT_CODES.includes(l.code)).forEach((l) => {
-      const q = Number(l.quantity);
-      if (l.code === 'BaseShift') shift.push({ cap: kindTitle(s.kind).toLowerCase(), val: money(l.unitPrice) });
-      else if (l.code === 'LoadingHalfShift') shift.push({ cap: 'погрузка до 4 ч', val: `${pct(q)} от ${money(l.unitPrice)}` });
-      else { shift.push({ cap: firstOt ? 'переработка' : '', val: `${hrs(q)} ч по ${money(l.unitPrice)}` }); firstOt = false; }
-    });
-
-    const out = [];
-    if (shift.length) {
-      if (lines.some((l) => l.code === 'DoubleTariff')) out.push({ group: true, items: shift });
-      else shift.forEach((t) => out.push({ group: false, items: [t] }));
-    }
-    lines.forEach((l) => {
-      const q = Number(l.quantity);
-      let t = null;
-      if (l.code === 'Cancellation') t = { cap: 'отмена', val: q === 0 ? '0' : `${pct(q)} от ${money(l.unitPrice)}` };
-      else if (l.code === 'Break') t = { cap: 'разрыв', val: `${hrs(q)} ч по ${money(l.unitPrice)}` };
-      else if (l.code === 'LoadingRepresentative') t = { cap: 'представитель', val: q === 1 ? money(l.unitPrice) : `${pct(q)} от ${money(l.unitPrice)}` };
-      else if (l.code === 'GripDelivery') t = { cap: 'доставка грипа', val: money(l.unitPrice) };
-      if (t) out.push({ group: false, items: [t] });
-    });
-    return out;
-  }
-
   // ---------- отрисовка ----------
+  // Слагаемые формулы приходят с сервера: { parts: [{ caption, value }], suffix }; suffix — «(…) вдвойне».
   function renderFormula(list) {
     const p = $('formula');
     p.replaceChildren();
     list.forEach((term, i) => {
       if (i > 0) p.append(el('span', 'op', '+'));
-      if (term.group) p.append(el('span', null, '('));
-      term.items.forEach((item, j) => {
+      if (term.suffix) p.append(el('span', null, '('));
+      term.parts.forEach((part, j) => {
         if (j > 0) p.append(el('span', 'op', '+'));
-        if (item.cap) p.append(el('span', 'cap', item.cap));
-        p.append(el('b', null, item.val));
+        if (part.caption) p.append(el('span', 'cap', part.caption));
+        p.append(el('b', null, part.value));
       });
-      if (term.group) p.append(el('span', null, ')'), el('span', 'twice', 'вдвойне'));
+      if (term.suffix) p.append(el('span', null, ')'), el('span', 'twice', term.suffix));
     });
     p.hidden = list.length === 0;
   }
@@ -310,7 +280,7 @@
     $('total-foot').textContent = money(r.total);
     $('role-name').textContent = r.role.name;
     $('source-name').textContent = r.rateSource === 'Custom' ? 'Свои ставки' : 'Ставки профсоюза';
-    renderFormula(terms(r, s));
+    renderFormula(r.formulaTerms || []);
     plain = r.formula || '';
     renderShift(r, s);
     renderLines(r, s);

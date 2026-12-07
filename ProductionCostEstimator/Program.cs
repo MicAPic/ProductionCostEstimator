@@ -17,6 +17,7 @@ builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseSqlite(services.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
 
 builder.Services.AddSingleton<ShiftCostCalculator>();
+builder.Services.AddSingleton<CalculationTextFormatter>();
 builder.Services.AddScoped<RateCardProvider>();
 builder.Services.AddScoped<EstimateService>();
 

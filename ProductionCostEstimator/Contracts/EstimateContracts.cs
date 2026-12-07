@@ -151,6 +151,20 @@ public sealed record RateCardDto(
     decimal GripDeliveryFee,
     IReadOnlyList<RoleRateDto> Roles);
 
+/// <summary> Строка расшифровки расчёта. </summary>
+/// <remarks> <c>Amount = Quantity × UnitPrice</c>. </remarks>
+/// <param name="Code"> Код строки из <see cref="LineCodes" />. </param>
+/// <param name="Description"> Человекочитаемое описание. </param>
+/// <param name="Quantity"> Количество: часы или доля ставки. </param>
+/// <param name="UnitPrice"> Цена единицы, руб. </param>
+/// <param name="Amount"> Сумма строки, руб. </param>
+public sealed record BreakdownLineDto(
+    string Code,
+    string Description,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal Amount);
+
 /// <summary> Результат расчёта стоимости смены. </summary>
 /// <param name="Role"> Роль специалиста. </param>
 /// <param name="RateSource"> Источник ставок. </param>
@@ -163,6 +177,7 @@ public sealed record RateCardDto(
 /// <param name="Multiplier"> Множитель тарифа (1 или 2). </param>
 /// <param name="Total"> Итоговая сумма, руб. </param>
 /// <param name="Formula"> Формула расчёта одной строкой. </param>
+/// <param name="FormulaTerms"> Слагаемые формулы для отрисовки. </param>
 /// <param name="Warnings"> Нарушения условий профсоюза. </param>
 /// <param name="Notes"> Подсказки о выплатах, не вошедших в сумму. </param>
 public sealed record CalculateResponse(
@@ -173,9 +188,10 @@ public sealed record CalculateResponse(
     decimal NormHours,
     decimal WorkedHours,
     decimal OvertimeHours,
-    IReadOnlyList<BreakdownLine> Lines,
+    IReadOnlyList<BreakdownLineDto> Lines,
     decimal Multiplier,
     decimal Total,
     string Formula,
+    IReadOnlyList<FormulaTerm> FormulaTerms,
     IReadOnlyList<string> Warnings,
     IReadOnlyList<string> Notes);

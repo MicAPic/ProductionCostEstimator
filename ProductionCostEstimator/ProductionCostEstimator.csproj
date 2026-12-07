@@ -4,7 +4,25 @@
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
+        <!-- Нейтральные ресурсы на русском; переводы — сателлитные .resx (например, CalculationStrings.en.resx). -->
+        <NeutralLanguage>ru</NeutralLanguage>
     </PropertyGroup>
+
+    <!-- Строго типизированные классы ресурсов генерируются при сборке в obj/, без Designer-файлов в репозитории. -->
+    <ItemGroup>
+      <EmbeddedResource Update="Resources\CalculationStrings.resx">
+        <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+        <StronglyTypedNamespace>ProductionCostEstimator.Resources</StronglyTypedNamespace>
+        <StronglyTypedClassName>CalculationStrings</StronglyTypedClassName>
+        <StronglyTypedFileName>$(IntermediateOutputPath)CalculationStrings.Designer.cs</StronglyTypedFileName>
+      </EmbeddedResource>
+      <EmbeddedResource Update="Resources\ValidationMessages.resx">
+        <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+        <StronglyTypedNamespace>ProductionCostEstimator.Resources</StronglyTypedNamespace>
+        <StronglyTypedClassName>ValidationMessages</StronglyTypedClassName>
+        <StronglyTypedFileName>$(IntermediateOutputPath)ValidationMessages.Designer.cs</StronglyTypedFileName>
+      </EmbeddedResource>
+    </ItemGroup>
 
     <ItemGroup>
       <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />

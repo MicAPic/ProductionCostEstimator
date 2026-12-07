@@ -1,6 +1,8 @@
+using System.Globalization;
 using ProductionCostEstimator.Calculation;
 using ProductionCostEstimator.Contracts;
 using ProductionCostEstimator.Domain;
+using ProductionCostEstimator.Resources;
 
 namespace ProductionCostEstimator.Services;
 
@@ -17,7 +19,11 @@ public sealed class EstimateValidationException(IDictionary<string, string[]> er
 /// <remarks> Валидация, выбор ставок, вызов <see cref="ShiftCostCalculator" />. </remarks>
 /// <param name="rateCards"> Провайдер тарифных сеток. </param>
 /// <param name="calculator"> Калькулятор стоимости смены. </param>
-public sealed class EstimateService(RateCardProvider rateCards, ShiftCostCalculator calculator)
+/// <param name="textFormatter"> Сборщик текстов результата расчёта. </param>
+public sealed class EstimateService(
+    RateCardProvider rateCards,
+    ShiftCostCalculator calculator,
+    CalculationTextFormatter textFormatter)
 {
     /// <summary> Максимальная допустимая длительность смены. </summary>
     public static readonly TimeSpan MaxShiftDuration = TimeSpan.FromHours(48);
@@ -36,24 +42,24 @@ public sealed class EstimateService(RateCardProvider rateCards, ShiftCostCalcula
         if (request.Cancellation is null) ValidateShiftTimes(shift, start, errors);
 
         if (request.RateSource == RateSource.Custom && request.CustomRates is null)
-            errors["customRates"] = ["Для расчёта по своим ставкам укажите customRates."];
+            errors["customRates"] = [ValidationMessages.CustomRatesRequired];
 
         var role = await rateCards.FindRoleAsync(request.RoleCode, ct);
         if (role is null)
-            errors["roleCode"] = [$"Неизвестная роль '{request.RoleCode}'. Список ролей: GET /api/roles."];
+            errors["roleCode"] = [Message(ValidationMessages.UnknownRole, request.RoleCode)];
 
         var shiftDate = DateOnly.FromDateTime(start);
         var card = await rateCards.GetEffectiveAsync(shiftDate, ct);
         // Для своих ставок сетка нужна только ради «разрыва» и фиксированных выплат.
         if (card is null && request.RateSource == RateSource.Custom) card = await rateCards.GetLatestAsync(ct);
         if (card is null)
-            errors["shift.start"] = [$"Нет тарифной сетки профсоюза, действующей на {shiftDate:dd.MM.yyyy}."];
+            errors["shift.start"] = [Message(ValidationMessages.NoRateCard, shiftDate)];
 
         if (errors.Count > 0) throw new EstimateValidationException(errors);
 
         var rates = BuildRateSet(request, card!, role!);
 
-        var result = calculator.Calculate(new CalculationInput(
+        var input = new CalculationInput(
             rates,
             new ShiftInput(shift.Kind, start, shift.End, shift.Lunch, shift.IsHoliday,
                 shift.ConsecutiveDayNumber, shift.PreviousShiftEnd),
@@ -62,7 +68,13 @@ public sealed class EstimateService(RateCardProvider rateCards, ShiftCostCalcula
                 : null,
             request.Extras is { } x
                 ? new ExtrasInput(x.LoadingRepresentative, x.GripDelivery)
-                : null));
+                : null);
+        var result = calculator.Calculate(input);
+        var text = textFormatter.Format(input, result);
+        var lines = result.Lines
+            .Zip(text.LineDescriptions, (l, description) =>
+                new BreakdownLineDto(l.Code, description, l.Quantity, l.UnitPrice, l.Amount))
+            .ToList();
 
         return new CalculateResponse(
             new RoleDto(role!.Code, role.Name),
@@ -72,12 +84,13 @@ public sealed class EstimateService(RateCardProvider rateCards, ShiftCostCalcula
             result.NormHours,
             result.WorkedHours,
             result.OvertimeHours,
-            result.Lines,
+            lines,
             result.Multiplier,
             result.Total,
-            result.Formula,
-            result.Warnings,
-            result.Notes);
+            text.Formula,
+            text.FormulaTerms,
+            text.Warnings,
+            text.Notes);
     }
 
     /// <summary> Проверяет время начала и окончания неотменённой смены. </summary>
@@ -87,14 +100,14 @@ public sealed class EstimateService(RateCardProvider rateCards, ShiftCostCalcula
     private static void ValidateShiftTimes(ShiftDto shift, DateTime start, Dictionary<string, string[]> errors)
     {
         if (shift.End is not { } end)
-            errors["shift.end"] = ["Укажите окончание смены (или передайте cancellation для отменённой смены)."];
+            errors["shift.end"] = [ValidationMessages.ShiftEndRequired];
         else if (end <= start)
-            errors["shift.end"] = ["Окончание смены должно быть позже начала."];
+            errors["shift.end"] = [ValidationMessages.ShiftEndBeforeStart];
         else if (end - start > MaxShiftDuration)
-            errors["shift.end"] = [$"Смена не может длиться более {MaxShiftDuration.TotalHours} ч."];
+            errors["shift.end"] = [Message(ValidationMessages.ShiftTooLong, MaxShiftDuration.TotalHours)];
 
         if (shift.PreviousShiftEnd is { } previousEnd && previousEnd > start)
-            errors["shift.previousShiftEnd"] = ["Предыдущая смена должна закончиться до начала текущей."];
+            errors["shift.previousShiftEnd"] = [ValidationMessages.PreviousShiftEndAfterStart];
     }
 
     /// <summary> Собирает набор ставок для расчёта. </summary>
@@ -117,7 +130,7 @@ public sealed class EstimateService(RateCardProvider rateCards, ShiftCostCalcula
         var roleRate = card.RoleRates.FirstOrDefault(r => r.RoleId == role.Id)
                        ?? throw new EstimateValidationException(new Dictionary<string, string[]>
                        {
-                           ["roleCode"] = [$"В сетке '{card.Name}' нет ставок для роли '{role.Code}'."],
+                           ["roleCode"] = [Message(ValidationMessages.RoleMissingInRateCard, card.Name, role.Code)],
                        });
 
         return new RateSet(roleRate.BaseShift, roleRate.Overtime1, roleRate.Overtime2, roleRate.Overtime3,
@@ -125,4 +138,11 @@ public sealed class EstimateService(RateCardProvider rateCards, ShiftCostCalcula
             card.LoadingRepresentativeFee,
             card.GripDeliveryFee);
     }
+
+    /// <summary> Подставляет аргументы в шаблон сообщения из ресурсов. </summary>
+    /// <param name="template"> Шаблон с местами подстановки <c>{0}</c>, <c>{1}</c>… </param>
+    /// <param name="args"> Аргументы. </param>
+    /// <returns> Готовое сообщение. </returns>
+    private static string Message(string template, params object[] args) =>
+        string.Format(CultureInfo.CurrentUICulture, template, args);
 }

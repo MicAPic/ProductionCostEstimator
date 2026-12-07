@@ -28,9 +28,8 @@ public class ShiftCostCalculatorTests
         Assert.Equal(10m, result.NormHours);
         Assert.Equal(0m, result.OvertimeHours);
         Assert.Equal(24_000m, result.Total);
-        Assert.Equal("смена 24 000 = 24 000 руб.", result.Formula);
         Assert.Empty(result.Warnings);
-        Assert.Empty(result.Notes);
+        Assert.Equal(TaxiReasons.None, result.TaxiReasons);
     }
 
     /// <summary> Переработка округляется вверх до получаса. </summary>
@@ -67,9 +66,9 @@ public class ShiftCostCalculatorTests
         Assert.Equal(expectedTotal, result.Total);
     }
 
-    /// <summary> Строки расшифровки и формула при переработке во втором диапазоне. </summary>
+    /// <summary> Строки расшифровки при переработке во втором диапазоне. </summary>
     [Fact]
-    public void Overtime_SecondBand_BreakdownAndFormula()
+    public void Overtime_SecondBand_Breakdown()
     {
         var result = CalculateRegular(DayStart, TimeSpan.FromHours(18.5));
 
@@ -77,7 +76,6 @@ public class ShiftCostCalculatorTests
             l => AssertLine(l, LineCodes.BaseShift, 1m, 24_000m),
             l => AssertLine(l, LineCodes.Overtime1, 8m, 38_400m),
             l => AssertLine(l, LineCodes.Overtime2, 0.5m, 4_800m));
-        Assert.Equal("смена 24 000 + переработка 8 ч по 4 800 + 0,5 ч по 9 600 = 67 200 руб.", result.Formula);
     }
 
     /// <summary> Граница дневной и ночной смены определяется по времени начала. </summary>
@@ -151,7 +149,9 @@ public class ShiftCostCalculatorTests
 
         Assert.Equal(2m, result.Multiplier);
         Assert.Equal(57_600m, result.Total);
-        Assert.Equal("(смена 24 000 + переработка 1 ч по 4 800) вдвойне = 57 600 руб.", result.Formula);
+        Assert.Equal(
+            [LineCodes.BaseShift, LineCodes.Overtime1, LineCodes.DoubleTariff],
+            result.Lines.Select(l => l.Code));
     }
 
     /// <summary> Двойной тариф начинается с 7-го рабочего дня подряд. </summary>
@@ -211,7 +211,8 @@ public class ShiftCostCalculatorTests
             PreviousShiftEnd: DayStart.AddHours(-4)));
 
         Assert.Equal(24_000m + 6 * 5_000m, result.Total);
-        Assert.Single(result.Warnings);
+        Assert.Equal(4m, result.RestHours);
+        Assert.Equal([CalculationWarning.RestBelowAbsoluteMinimum], result.Warnings);
     }
 
     #endregion
@@ -305,23 +306,23 @@ public class ShiftCostCalculatorTests
         Assert.Equal(24_000m + expectedExtras, result.Total);
     }
 
-    /// <summary> Подсказка о такси при выполнении условий. </summary>
+    /// <summary> Основания для такси при выполнении условий. </summary>
     /// <param name="startHour"> Час начала. </param>
     /// <param name="durationHours"> Длительность смены. </param>
-    /// <param name="expectNote"> Ожидается подсказка? </param>
+    /// <param name="expected"> Ожидаемые основания. </param>
     [Theory]
-    [InlineData(9, 10, false)]
-    [InlineData(6, 10, true)]
-    [InlineData(7, 10, false)]
-    [InlineData(13, 10.5, true)]
-    [InlineData(4, 21, true)]
-    public void TaxiNote_WhenConditionsMet(int startHour, double durationHours, bool expectNote)
+    [InlineData(9, 10, TaxiReasons.None)]
+    [InlineData(6, 10, TaxiReasons.EarlyCall)]
+    [InlineData(7, 10, TaxiReasons.None)]
+    [InlineData(13, 10.5, TaxiReasons.LateEnd)]
+    [InlineData(4, 21, TaxiReasons.EarlyCall | TaxiReasons.LateEnd | TaxiReasons.LongShift)]
+    public void Taxi_WhenConditionsMet(int startHour, double durationHours, TaxiReasons expected)
     {
         var start = new DateTime(2026, 11, 20, startHour, 0, 0);
 
         var result = CalculateRegular(start, TimeSpan.FromHours(durationHours));
 
-        Assert.Equal(expectNote, result.Notes.Count > 0);
+        Assert.Equal(expected, result.TaxiReasons);
     }
 
     /// <summary> Свои ставки из примера бота: 20000, 2000, 3000, 3000. </summary>
@@ -336,9 +337,10 @@ public class ShiftCostCalculatorTests
         Assert.Equal(20_000m + 8 * 2_000m + 1 * 3_000m, result.Total);
     }
 
-    /// <summary> Пример из документации: тексты расшифровки, формула и подсказка о такси. </summary>
+    /// <summary> Пример из документации: строки, отдых и основание для такси. </summary>
+    /// <remarks> Тексты этого примера проверяет <c>CalculationTextFormatterTests</c>. </remarks>
     [Fact]
-    public void DocExample_TextsUsePlainWords()
+    public void DocExample_FactsForTexts()
     {
         var start = new DateTime(2026, 11, 20, 20, 0, 0);
         var result = _calculator.Calculate(new CalculationInput(
@@ -349,17 +351,15 @@ public class ShiftCostCalculatorTests
 
         Assert.Equal(152_800m, result.Total);
         Assert.Equal(
-            "(смена 24 000 + переработка 8 ч по 4 800 + 0,5 ч по 9 600) вдвойне + разрыв 2 ч по 5 000 " +
-            "+ представитель 50% от 16 800 = 152 800 руб.",
-            result.Formula);
-        Assert.Equal(
             [
-                "Смена, ночная, норма 8 ч", "Переработка 1-8 ч", "Переработка 9-14 ч",
-                "Двойной тариф: 7-й день подряд", "Разрыв: отдых 8 ч вместо 10", "Представитель: погрузка",
+                LineCodes.BaseShift, LineCodes.Overtime1, LineCodes.Overtime2,
+                LineCodes.DoubleTariff, LineCodes.Break, LineCodes.LoadingRepresentative,
             ],
-            result.Lines.Select(l => l.Description));
-        Assert.Equal(["Положено такси: окончание после 23:30. Оплачивается по факту и в сумму не входит."],
-            result.Notes);
+            result.Lines.Select(l => l.Code));
+        Assert.Equal(8m, result.NormHours);
+        Assert.Equal(8m, result.RestHours);
+        Assert.Empty(result.Warnings);
+        Assert.Equal(TaxiReasons.LateEnd, result.TaxiReasons);
     }
 
     #endregion

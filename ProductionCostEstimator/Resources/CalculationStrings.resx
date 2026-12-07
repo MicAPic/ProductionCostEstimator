@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="KindRegular" xml:space="preserve">
+    <value>Смена</value>
+    <comment>Вид работ: обычная смена.</comment>
+  </data>
+  <data name="KindTechRecce" xml:space="preserve">
+    <value>Техосмотр</value>
+    <comment>Вид работ: технический осмотр.</comment>
+  </data>
+  <data name="KindLoading" xml:space="preserve">
+    <value>Погрузка дольше {0} ч</value>
+    <comment>Вид работ: погрузка. {0} — максимум часов для половины ставки.</comment>
+  </data>
+  <data name="PeriodDay" xml:space="preserve">
+    <value>дневная</value>
+    <comment>Период смены.</comment>
+  </data>
+  <data name="PeriodNight" xml:space="preserve">
+    <value>ночная</value>
+    <comment>Период смены.</comment>
+  </data>
+  <data name="LineBaseShift" xml:space="preserve">
+    <value>{0}, {1}, норма {2} ч</value>
+    <comment>{0} — вид работ, {1} — период, {2} — норма в часах.</comment>
+  </data>
+  <data name="LineLoadingHalfShift" xml:space="preserve">
+    <value>Погрузка до {0} ч, половина ставки</value>
+    <comment>{0} — максимум часов для половины ставки.</comment>
+  </data>
+  <data name="LineOvertimeBand" xml:space="preserve">
+    <value>Переработка {0}-{1} ч</value>
+    <comment>{0} — первый час диапазона, {1} — последний.</comment>
+  </data>
+  <data name="LineOvertimeAfter" xml:space="preserve">
+    <value>Переработка после {0} ч</value>
+    <comment>{0} — последний час второго диапазона.</comment>
+  </data>
+  <data name="LineDoubleTariff" xml:space="preserve">
+    <value>Двойной тариф: {0}</value>
+    <comment>{0} — причина двойного тарифа.</comment>
+  </data>
+  <data name="DoubleTariffHoliday" xml:space="preserve">
+    <value>праздник</value>
+    <comment>Причина двойного тарифа.</comment>
+  </data>
+  <data name="DoubleTariffConsecutiveDay" xml:space="preserve">
+    <value>{0}-й день подряд</value>
+    <comment>{0} — номер рабочего дня подряд.</comment>
+  </data>
+  <data name="LineCancellation" xml:space="preserve">
+    <value>Отмена: {0}</value>
+    <comment>{0} — причина и срок уведомления.</comment>
+  </data>
+  <data name="CancellationCrewOnSite" xml:space="preserve">
+    <value>персонал уже на площадке</value>
+    <comment>Отмена после прибытия персонала.</comment>
+  </data>
+  <data name="CancellationWeather" xml:space="preserve">
+    <value>погода</value>
+    <comment>Причина отмены.</comment>
+  </data>
+  <data name="CancellationOther" xml:space="preserve">
+    <value>другая причина</value>
+    <comment>Причина отмены.</comment>
+  </data>
+  <data name="CancellationNotice" xml:space="preserve">
+    <value>{0}, предупредили за {1} ч</value>
+    <comment>{0} — причина, {1} — часы до начала смены.</comment>
+  </data>
+  <data name="LineBreak" xml:space="preserve">
+    <value>Разрыв: отдых {0} ч вместо {1}</value>
+    <comment>{0} — фактический отдых, {1} — минимальный отдых в часах.</comment>
+  </data>
+  <data name="LineRepresentative" xml:space="preserve">
+    <value>Представитель: {0}</value>
+    <comment>{0} — какие работы.</comment>
+  </data>
+  <data name="RepresentativeLoading" xml:space="preserve">
+    <value>погрузка</value>
+  </data>
+  <data name="RepresentativeUnloading" xml:space="preserve">
+    <value>разгрузка</value>
+  </data>
+  <data name="RepresentativeBoth" xml:space="preserve">
+    <value>погрузка и разгрузка</value>
+  </data>
+  <data name="LineGripDelivery" xml:space="preserve">
+    <value>Доставка грипа, без транспорта</value>
+  </data>
+  <data name="WarningRestBelowMinimum" xml:space="preserve">
+    <value>Отдых между сменами {0} ч, меньше {1} ч. Профсоюз это запрещает, но сумма посчитана.</value>
+    <comment>{0} — фактический отдых, {1} — абсолютный минимум в часах.</comment>
+  </data>
+  <data name="NoteTaxi" xml:space="preserve">
+    <value>Положено такси: {0}. Оплачивается по факту и в сумму не входит.</value>
+    <comment>{0} — основания через запятую.</comment>
+  </data>
+  <data name="TaxiEarlyCall" xml:space="preserve">
+    <value>вызов до {0}</value>
+    <comment>{0} — время, например 6:30.</comment>
+  </data>
+  <data name="TaxiLateEnd" xml:space="preserve">
+    <value>окончание после {0}</value>
+    <comment>{0} — время, например 23:30.</comment>
+  </data>
+  <data name="TaxiLongShift" xml:space="preserve">
+    <value>смена дольше {0} ч</value>
+    <comment>{0} — длительность в часах.</comment>
+  </data>
+  <data name="FormulaOvertime" xml:space="preserve">
+    <value>переработка</value>
+    <comment>Подпись слагаемого формулы.</comment>
+  </data>
+  <data name="FormulaLoadingHalfShift" xml:space="preserve">
+    <value>погрузка до {0} ч</value>
+    <comment>Подпись слагаемого формулы. {0} — максимум часов.</comment>
+  </data>
+  <data name="FormulaCancellation" xml:space="preserve">
+    <value>отмена</value>
+    <comment>Подпись слагаемого формулы.</comment>
+  </data>
+  <data name="FormulaBreak" xml:space="preserve">
+    <value>разрыв</value>
+    <comment>Подпись слагаемого формулы.</comment>
+  </data>
+  <data name="FormulaRepresentative" xml:space="preserve">
+    <value>представитель</value>
+    <comment>Подпись слагаемого формулы.</comment>
+  </data>
+  <data name="FormulaGripDelivery" xml:space="preserve">
+    <value>доставка грипа</value>
+    <comment>Подпись слагаемого формулы.</comment>
+  </data>
+  <data name="FormulaHoursAt" xml:space="preserve">
+    <value>{0} ч по {1}</value>
+    <comment>{0} — часы, {1} — ставка.</comment>
+  </data>
+  <data name="FormulaShareOf" xml:space="preserve">
+    <value>{0} от {1}</value>
+    <comment>{0} — процент, {1} — ставка.</comment>
+  </data>
+  <data name="FormulaDoubled" xml:space="preserve">
+    <value>вдвойне</value>
+    <comment>Подпись после скобок при двойном тарифе.</comment>
+  </data>
+  <data name="FormulaTotal" xml:space="preserve">
+    <value>{0} = {1} руб.</value>
+    <comment>{0} — слагаемые, {1} — итог.</comment>
+  </data>
+  <data name="ListSeparator" xml:space="preserve">
+    <value>, </value>
+    <comment>Разделитель перечислений.</comment>
+  </data>
+</root>
