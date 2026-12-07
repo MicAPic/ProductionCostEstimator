@@ -46,7 +46,7 @@ public sealed class ShiftCostCalculator
             {
                 shiftLines.Add(new BreakdownLine(
                     LineCodes.LoadingHalfShift,
-                    "Погрузочно-разгрузочные работы до 4 ч: 50% базовой смены",
+                    "Погрузка до 4 ч, половина ставки",
                     UnionRules.LoadingHalfShiftShare,
                     rates.BaseShift,
                     UnionRules.LoadingHalfShiftShare * rates.BaseShift));
@@ -79,7 +79,7 @@ public sealed class ShiftCostCalculator
 
         var lines = shiftLines.Concat(otherLines).Select(NormalizeLine).ToList();
         var total = Normalize(lines.Sum(l => l.Amount));
-        var formula = BuildFormula(shiftLines, otherLines, multiplier, total);
+        var formula = BuildFormula(shift.Kind, shiftLines, otherLines, multiplier, total);
 
         return new CalculationResult(period, Normalize(normHours), Normalize(workedHours), Normalize(overtimeHours),
             lines, multiplier, total, formula, warnings, notes);
@@ -114,7 +114,7 @@ public sealed class ShiftCostCalculator
     /// <summary> Раскладывает переработку по прогрессивной шкале. </summary>
     /// <param name="overtimeHours"> Оплачиваемые часы переработки после округления. </param>
     /// <param name="rates"> Набор ставок. </param>
-    /// <returns> Строки по диапазонам 1–8 ч, 9–14 ч и свыше 14 ч (только ненулевые). </returns>
+    /// <returns> Строки по диапазонам 1-8 ч, 9-14 ч и после 14 ч (только ненулевые). </returns>
     private static IEnumerable<BreakdownLine> CreateOvertimeLines(decimal overtimeHours, RateSet rates)
     {
         var band1 = Math.Min(overtimeHours, UnionRules.Overtime1MaxHours);
@@ -123,13 +123,13 @@ public sealed class ShiftCostCalculator
         var band3 = Math.Max(overtimeHours - UnionRules.Overtime2MaxHours, 0m);
 
         if (band1 > 0)
-            yield return new BreakdownLine(LineCodes.Overtime1, "Переработка, 1–8 ч",
+            yield return new BreakdownLine(LineCodes.Overtime1, "Переработка 1-8 ч",
                 band1, rates.Overtime1, band1 * rates.Overtime1);
         if (band2 > 0)
-            yield return new BreakdownLine(LineCodes.Overtime2, "Переработка, 9–14 ч",
+            yield return new BreakdownLine(LineCodes.Overtime2, "Переработка 9-14 ч",
                 band2, rates.Overtime2, band2 * rates.Overtime2);
         if (band3 > 0)
-            yield return new BreakdownLine(LineCodes.Overtime3, "Переработка свыше 14 ч",
+            yield return new BreakdownLine(LineCodes.Overtime3, "Переработка после 14 ч",
                 band3, rates.Overtime3, band3 * rates.Overtime3);
     }
 
@@ -141,10 +141,10 @@ public sealed class ShiftCostCalculator
     private static BreakdownLine CreateDoubleTariffLine(ShiftInput shift, decimal shiftSubtotal)
     {
         var reason = shift.IsHoliday
-            ? "государственный праздник"
-            : $"{shift.ConsecutiveDayNumber}-й рабочий день подряд";
+            ? "праздник"
+            : $"{shift.ConsecutiveDayNumber}-й день подряд";
         return new BreakdownLine(LineCodes.DoubleTariff,
-            $"Двойной тариф ({reason}): +100% к смене и переработке",
+            $"Двойной тариф: {reason}",
             1m, shiftSubtotal, shiftSubtotal);
     }
 
@@ -154,22 +154,20 @@ public sealed class ShiftCostCalculator
     /// <returns> Строка с долей базовой смены: 0%, 50% или 100%. </returns>
     private static BreakdownLine CreateCancellationLine(CancellationInput cancellation, RateSet rates)
     {
-        var (share, rule) = cancellation switch
+        var share = cancellation switch
         {
-            { CrewArrivedOnTime: true } =>
-                (1m, "персонал своевременно прибыл на площадку"),
-            { Reason: CancellationReason.Weather, NoticeHoursBefore: >= UnionRules.WeatherCancellationFreeNoticeHours } =>
-                (0m, "weather day, уведомление за 2 ч и более"),
-            { Reason: CancellationReason.Weather } =>
-                (0.5m, "weather day, уведомление менее чем за 2 ч"),
-            { NoticeHoursBefore: > UnionRules.OtherCancellationFreeNoticeHours } =>
-                (0m, "уведомление более чем за 6 ч"),
-            _ =>
-                (0.5m, "уведомление за 6 ч и менее"),
+            { CrewArrivedOnTime: true } => 1m,
+            { Reason: CancellationReason.Weather, NoticeHoursBefore: >= UnionRules.WeatherCancellationFreeNoticeHours } => 0m,
+            { Reason: CancellationReason.Weather } => 0.5m,
+            { NoticeHoursBefore: > UnionRules.OtherCancellationFreeNoticeHours } => 0m,
+            _ => 0.5m,
         };
+        var reason = cancellation.CrewArrivedOnTime
+            ? "персонал уже на площадке"
+            : $"{(cancellation.Reason == CancellationReason.Weather ? "погода" : "другая причина")}, " +
+              $"предупредили за {FormatHours(cancellation.NoticeHoursBefore)} ч";
 
-        return new BreakdownLine(LineCodes.Cancellation,
-            $"Отмена работ ({rule}): {FormatPercent(share)} базовой смены",
+        return new BreakdownLine(LineCodes.Cancellation, $"Отмена: {reason}",
             share, rates.BaseShift, share * rates.BaseShift);
     }
 
@@ -184,11 +182,11 @@ public sealed class ShiftCostCalculator
 
         var restHours = FormatHours(TimeRounding.ToHours(rest));
         if (rest < UnionRules.AbsoluteMinRestBetweenShifts)
-            warnings.Add($"Перерыв между сменами {restHours} ч — меньше 5 ч, что недопустимо по условиям профсоюза.");
+            warnings.Add($"Отдых между сменами {restHours} ч, меньше 5 ч. Профсоюз это запрещает, но сумма посчитана.");
 
         var missingHours = TimeRounding.RoundUpToHalfHours(UnionRules.MinRestBetweenShifts - rest);
         lines.Add(new BreakdownLine(LineCodes.Break,
-            $"Разрыв: перерыв между сменами {restHours} ч при норме 10 ч",
+            $"Разрыв: отдых {restHours} ч вместо 10",
             missingHours, rates.BreakRatePerHour, missingHours * rates.BreakRatePerHour));
     }
 
@@ -208,14 +206,14 @@ public sealed class ShiftCostCalculator
         if (share > 0)
         {
             lines.Add(new BreakdownLine(LineCodes.LoadingRepresentative,
-                $"Представитель технической группы ({title})",
+                $"Представитель: {title}",
                 share, rates.LoadingRepresentativeFee, share * rates.LoadingRepresentativeFee));
         }
 
         if (extras.GripDelivery)
         {
             lines.Add(new BreakdownLine(LineCodes.GripDelivery,
-                "Доставка грип-оборудования (погрузка/разгрузка, без транспорта)",
+                "Доставка грипа, без транспорта",
                 1m, rates.GripDeliveryFee, rates.GripDeliveryFee));
         }
     }
@@ -228,49 +226,70 @@ public sealed class ShiftCostCalculator
     private static void AddTaxiNote(DateTime start, DateTime end, List<string> notes)
     {
         var reasons = new List<string>();
-        if (start.TimeOfDay <= UnionRules.TaxiIfStartAtOrBefore) reasons.Add("начало смены до 06:30");
-        if (end >= start.Date + UnionRules.TaxiIfEndAtOrAfter) reasons.Add("окончание смены после 23:30");
-        if (end - start > UnionRules.TaxiIfLongerThan) reasons.Add("смена длиннее 20 ч");
+        if (start.TimeOfDay <= UnionRules.TaxiIfStartAtOrBefore) reasons.Add("вызов до 6:30");
+        if (end >= start.Date + UnionRules.TaxiIfEndAtOrAfter) reasons.Add("окончание после 23:30");
+        if (end - start > UnionRules.TaxiIfLongerThan) reasons.Add("смена дольше 20 ч");
 
         if (reasons.Count > 0)
-            notes.Add($"Дополнительно оплачивается такси по фактической стоимости ({string.Join(", ", reasons)}).");
+            notes.Add($"Положено такси: {string.Join(", ", reasons)}. Оплачивается по факту и в сумму не входит.");
     }
 
     /// <summary> Собирает формулу расчёта одной строкой. </summary>
+    /// <param name="kind"> Вид работ. </param>
     /// <param name="shiftLines"> Строки смены и переработки (удваиваются). </param>
     /// <param name="otherLines"> Остальные строки. </param>
     /// <param name="multiplier"> Множитель тарифа. </param>
     /// <param name="total"> Итоговая сумма. </param>
-    /// <returns> Формула вида «смена 24 000 + 2 ч × 4 800 = 33 600 ₽». </returns>
-    private static string BuildFormula(List<BreakdownLine> shiftLines, List<BreakdownLine> otherLines,
+    /// <returns> Формула вида «смена 24 000 + переработка 2 ч по 4 800 = 33 600 руб.». </returns>
+    private static string BuildFormula(ShiftKind kind, List<BreakdownLine> shiftLines, List<BreakdownLine> otherLines,
         decimal multiplier, decimal total)
     {
         var terms = new List<string>();
 
         if (shiftLines.Count > 0)
         {
-            var shiftPart = string.Join(" + ", shiftLines.Select(FormatTerm));
-            terms.Add(multiplier == 1m ? shiftPart : $"({shiftPart}) × {FormatHours(multiplier)}");
+            var firstOvertime = shiftLines.FirstOrDefault(IsOvertime);
+            var shiftPart = string.Join(" + ", shiftLines.Select(l => FormatShiftTerm(l, kind, l == firstOvertime)));
+            terms.Add(multiplier == 1m ? shiftPart : $"({shiftPart}) вдвойне");
         }
 
-        terms.AddRange(otherLines.Where(l => l.Code != LineCodes.DoubleTariff).Select(FormatTerm));
+        terms.AddRange(otherLines.Where(l => l.Code != LineCodes.DoubleTariff).Select(FormatOtherTerm));
 
-        return $"{string.Join(" + ", terms)} = {FormatMoney(total)} ₽";
+        return $"{string.Join(" + ", terms)} = {FormatMoney(total)} руб.";
     }
 
-    /// <summary> Форматирует строку расшифровки как слагаемое формулы. </summary>
+    /// <summary> Строка относится к переработке? </summary>
+    /// <param name="line"> Строка расшифровки. </param>
+    /// <returns> <c>true</c> для диапазонов переработки. </returns>
+    private static bool IsOvertime(BreakdownLine line) =>
+        line.Code is LineCodes.Overtime1 or LineCodes.Overtime2 or LineCodes.Overtime3;
+
+    /// <summary> Форматирует строку смены или переработки как слагаемое формулы. </summary>
+    /// <param name="line"> Строка расшифровки. </param>
+    /// <param name="kind"> Вид работ. </param>
+    /// <param name="isFirstOvertime"> Первая строка переработки получает подпись «переработка». </param>
+    /// <returns> Слагаемое формулы. </returns>
+    private static string FormatShiftTerm(BreakdownLine line, ShiftKind kind, bool isFirstOvertime) => line.Code switch
+    {
+        LineCodes.BaseShift => $"{GetKindTitle(kind).ToLowerInvariant()} {FormatMoney(line.UnitPrice)}",
+        LineCodes.LoadingHalfShift =>
+            $"погрузка до 4 ч {FormatPercent(line.Quantity)} от {FormatMoney(line.UnitPrice)}",
+        _ => $"{(isFirstOvertime ? "переработка " : "")}{FormatHours(line.Quantity)} ч по {FormatMoney(line.UnitPrice)}",
+    };
+
+    /// <summary> Форматирует остальные строки расшифровки как слагаемое формулы. </summary>
     /// <param name="line"> Строка расшифровки. </param>
     /// <returns> Слагаемое формулы. </returns>
-    private static string FormatTerm(BreakdownLine line) => line.Code switch
+    private static string FormatOtherTerm(BreakdownLine line) => line.Code switch
     {
-        LineCodes.BaseShift => $"смена {FormatMoney(line.UnitPrice)}",
-        LineCodes.GripDelivery => $"доставка грип {FormatMoney(line.UnitPrice)}",
-        LineCodes.Overtime1 or LineCodes.Overtime2 or LineCodes.Overtime3 or LineCodes.Break =>
-            $"{FormatHours(line.Quantity)} ч × {FormatMoney(line.UnitPrice)}",
-        LineCodes.LoadingHalfShift => $"погрузка {FormatPercent(line.Quantity)} × {FormatMoney(line.UnitPrice)}",
-        LineCodes.Cancellation => $"отмена {FormatPercent(line.Quantity)} × {FormatMoney(line.UnitPrice)}",
-        LineCodes.LoadingRepresentative =>
-            $"представитель {FormatPercent(line.Quantity)} × {FormatMoney(line.UnitPrice)}",
+        LineCodes.Break => $"разрыв {FormatHours(line.Quantity)} ч по {FormatMoney(line.UnitPrice)}",
+        LineCodes.Cancellation => line.Quantity == 0m
+            ? "отмена 0"
+            : $"отмена {FormatPercent(line.Quantity)} от {FormatMoney(line.UnitPrice)}",
+        LineCodes.LoadingRepresentative => line.Quantity == 1m
+            ? $"представитель {FormatMoney(line.UnitPrice)}"
+            : $"представитель {FormatPercent(line.Quantity)} от {FormatMoney(line.UnitPrice)}",
+        LineCodes.GripDelivery => $"доставка грипа {FormatMoney(line.UnitPrice)}",
         _ => FormatMoney(line.Amount),
     };
 
@@ -295,9 +314,9 @@ public sealed class ShiftCostCalculator
     /// <returns> Название вида работ. </returns>
     private static string GetKindTitle(ShiftKind kind) => kind switch
     {
-        ShiftKind.TechRecce => "Технический осмотр (полная смена)",
-        ShiftKind.Loading => "Погрузочно-разгрузочные работы более 4 ч (как полная смена)",
-        _ => "Базовая смена",
+        ShiftKind.TechRecce => "Техосмотр",
+        ShiftKind.Loading => "Погрузка дольше 4 ч",
+        _ => "Смена",
     };
 
     /// <summary> Возвращает название периода смены для расшифровки. </summary>

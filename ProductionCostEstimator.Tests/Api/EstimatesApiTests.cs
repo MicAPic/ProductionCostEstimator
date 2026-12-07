@@ -64,7 +64,7 @@ public class EstimatesApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("Day", result.GetProperty("shiftPeriod").GetString());
         Assert.Equal("Union", result.GetProperty("rateSource").GetString());
         Assert.Equal(4, result.GetProperty("lines").GetArrayLength());
-        Assert.Equal("смена 24 000 + 1 ч × 4 800 + 3 ч × 5 000 + доставка грип 32 000 = 75 800 ₽",
+        Assert.Equal("смена 24 000 + переработка 1 ч по 4 800 + разрыв 3 ч по 5 000 + доставка грипа 32 000 = 75 800 руб.",
             result.GetProperty("formula").GetString());
     }
 

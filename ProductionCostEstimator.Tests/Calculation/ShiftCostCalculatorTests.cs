@@ -28,7 +28,7 @@ public class ShiftCostCalculatorTests
         Assert.Equal(10m, result.NormHours);
         Assert.Equal(0m, result.OvertimeHours);
         Assert.Equal(24_000m, result.Total);
-        Assert.Equal("смена 24 000 = 24 000 ₽", result.Formula);
+        Assert.Equal("смена 24 000 = 24 000 руб.", result.Formula);
         Assert.Empty(result.Warnings);
         Assert.Empty(result.Notes);
     }
@@ -77,7 +77,7 @@ public class ShiftCostCalculatorTests
             l => AssertLine(l, LineCodes.BaseShift, 1m, 24_000m),
             l => AssertLine(l, LineCodes.Overtime1, 8m, 38_400m),
             l => AssertLine(l, LineCodes.Overtime2, 0.5m, 4_800m));
-        Assert.Equal("смена 24 000 + 8 ч × 4 800 + 0,5 ч × 9 600 = 67 200 ₽", result.Formula);
+        Assert.Equal("смена 24 000 + переработка 8 ч по 4 800 + 0,5 ч по 9 600 = 67 200 руб.", result.Formula);
     }
 
     /// <summary> Граница дневной и ночной смены определяется по времени начала. </summary>
@@ -151,7 +151,7 @@ public class ShiftCostCalculatorTests
 
         Assert.Equal(2m, result.Multiplier);
         Assert.Equal(57_600m, result.Total);
-        Assert.Equal("(смена 24 000 + 1 ч × 4 800) × 2 = 57 600 ₽", result.Formula);
+        Assert.Equal("(смена 24 000 + переработка 1 ч по 4 800) вдвойне = 57 600 руб.", result.Formula);
     }
 
     /// <summary> Двойной тариф начинается с 7-го рабочего дня подряд. </summary>
@@ -334,6 +334,32 @@ public class ShiftCostCalculatorTests
             rates, new ShiftInput(ShiftKind.Regular, DayStart, DayStart.AddHours(19))));
 
         Assert.Equal(20_000m + 8 * 2_000m + 1 * 3_000m, result.Total);
+    }
+
+    /// <summary> Пример из документации: тексты расшифровки, формула и подсказка о такси. </summary>
+    [Fact]
+    public void DocExample_TextsUsePlainWords()
+    {
+        var start = new DateTime(2026, 11, 20, 20, 0, 0);
+        var result = _calculator.Calculate(new CalculationInput(
+            GafferRates,
+            new ShiftInput(ShiftKind.Regular, start, start.AddHours(16.5), LunchMode.Running,
+                ConsecutiveDayNumber: 7, PreviousShiftEnd: start.AddHours(-8)),
+            Extras: new ExtrasInput(LoadingRepresentative.Loading, false)));
+
+        Assert.Equal(152_800m, result.Total);
+        Assert.Equal(
+            "(смена 24 000 + переработка 8 ч по 4 800 + 0,5 ч по 9 600) вдвойне + разрыв 2 ч по 5 000 " +
+            "+ представитель 50% от 16 800 = 152 800 руб.",
+            result.Formula);
+        Assert.Equal(
+            [
+                "Смена, ночная, норма 8 ч", "Переработка 1-8 ч", "Переработка 9-14 ч",
+                "Двойной тариф: 7-й день подряд", "Разрыв: отдых 8 ч вместо 10", "Представитель: погрузка",
+            ],
+            result.Lines.Select(l => l.Description));
+        Assert.Equal(["Положено такси: окончание после 23:30. Оплачивается по факту и в сумму не входит."],
+            result.Notes);
     }
 
     #endregion

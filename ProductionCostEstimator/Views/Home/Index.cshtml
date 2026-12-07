@@ -1,8 +1,181 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+﻿@using System.Globalization
+@model EstimatorViewModel
+@{
+    Layout = null;
+    var ru = CultureInfo.GetCultureInfo("ru-RU");
+    var firstRole = Model.Roles.FirstOrDefault()?.Code;
 }
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Смета смены</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"/>
+    <link rel="stylesheet" href="~/css/estimator.css" asp-append-version="true"/>
+</head>
+<body>
+<header class="top">
+    <span class="top-title">Смета смены</span>
+    @if (Model.RateCardEffectiveFrom is { } from)
+    {
+        <span class="top-meta">Ставки профсоюза с @from.ToString("d MMMM yyyy", ru)</span>
+    }
+</header>
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<main class="page">
+    <form class="form" id="estimate-form" novalidate>
+        <section class="block">
+            <h2><span class="num">1</span>Специалист</h2>
+            <fieldset>
+                <legend>Роль и ставка за смену</legend>
+                <div class="roles" data-field="roleCode">
+                    @foreach (var role in Model.Roles)
+                    {
+                        var on = role.Code == firstRole;
+                        <button type="button" class="role@(on ? " on" : "")" data-value="@role.Code" aria-pressed="@(on ? "true" : "false")">
+                            <span class="role-name">@role.Name</span>
+                            @if (role.BaseShift is { } rate)
+                            {
+                                <span class="role-rate">@rate.ToString("N0", ru)</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend>Ставки</legend>
+                <div class="segs" data-field="rateSource">
+                    <button type="button" class="seg on" data-value="Union" aria-pressed="true">Профсоюза</button>
+                    <button type="button" class="seg" data-value="Custom" aria-pressed="false">Свои</button>
+                </div>
+            </fieldset>
+            <div class="grid-5" data-show="custom" hidden>
+                <label class="field" for="baseShift">Смена<input id="baseShift" data-field="baseShift" type="number" min="0" step="100" value="24000"/></label>
+                <label class="field" for="overtime1">Час 1-8<input id="overtime1" data-field="overtime1" type="number" min="0" step="100" value="4800"/></label>
+                <label class="field" for="overtime2">Час 9-14<input id="overtime2" data-field="overtime2" type="number" min="0" step="100" value="9600"/></label>
+                <label class="field" for="overtime3">Час после 14<input id="overtime3" data-field="overtime3" type="number" min="0" step="100" value="19200"/></label>
+                <label class="field" for="breakRate">Час разрыва<input id="breakRate" data-field="breakRatePerHour" type="number" min="0" step="100" placeholder="5000"/></label>
+            </div>
+        </section>
+
+        <section class="block">
+            <h2><span class="num">2</span>Смена</h2>
+            <fieldset>
+                <legend>Вид работ</legend>
+                <div class="segs" data-field="kind">
+                    <button type="button" class="seg on" data-value="Regular" aria-pressed="true">Смена</button>
+                    <button type="button" class="seg" data-value="TechRecce" aria-pressed="false">Техосмотр</button>
+                    <button type="button" class="seg" data-value="Loading" aria-pressed="false">Погрузка</button>
+                </div>
+            </fieldset>
+            <div class="grid-2">
+                <label class="field" for="start">Вызов<input id="start" data-field="start" type="datetime-local"/></label>
+                <label class="field" for="end">Окончание<input id="end" data-field="end" type="datetime-local"/></label>
+            </div>
+            <fieldset>
+                <legend>Обед</legend>
+                <div class="segs" data-field="lunch">
+                    <button type="button" class="seg on" data-value="Hourly" aria-pressed="true">Часовой</button>
+                    <button type="button" class="seg" data-value="Running" aria-pressed="false">Текущий</button>
+                    <button type="button" class="seg" data-value="None" aria-pressed="false">Не объявлен</button>
+                </div>
+            </fieldset>
+            <div class="grid-day">
+                <label class="chk"><input data-field="isHoliday" type="checkbox"/>Праздник</label>
+                <label class="field" for="dayNum">День подряд<input id="dayNum" data-field="consecutiveDayNumber" type="number" min="1" max="366" value="1"/></label>
+                <label class="field" for="prev">Конец предыдущей смены<input id="prev" data-field="previousShiftEnd" type="datetime-local"/></label>
+            </div>
+        </section>
+
+        <section class="block">
+            <div class="block-head">
+                <h2><span class="num">3</span>Отмена</h2>
+                <label class="chk"><input data-field="cancelled" type="checkbox"/>Смена отменена</label>
+            </div>
+            <div class="grid-cancel" data-show="cancelled" hidden>
+                <fieldset>
+                    <legend>Причина</legend>
+                    <div class="segs" data-field="reason">
+                        <button type="button" class="seg" data-value="Weather" aria-pressed="false">Погода</button>
+                        <button type="button" class="seg on" data-value="Other" aria-pressed="true">Другое</button>
+                    </div>
+                </fieldset>
+                <label class="field" for="notice">Предупредили за, часов<input id="notice" data-field="noticeHoursBefore" type="number" min="0" step="0.5" value="4"/></label>
+                <label class="chk"><input data-field="crewArrivedOnTime" type="checkbox"/>Персонал уже на площадке</label>
+            </div>
+        </section>
+
+        <section class="block block-last">
+            <h2><span class="num">4</span>Доплаты</h2>
+            <div class="row-extras">
+                <fieldset>
+                    <legend>Представитель на погрузке</legend>
+                    <div class="segs" data-field="loadingRepresentative">
+                        <button type="button" class="seg on" data-value="None" aria-pressed="true">Нет</button>
+                        <button type="button" class="seg" data-value="Loading" aria-pressed="false">Погрузка</button>
+                        <button type="button" class="seg" data-value="Unloading" aria-pressed="false">Разгрузка</button>
+                        <button type="button" class="seg" data-value="Both" aria-pressed="false">Обе</button>
+                    </div>
+                </fieldset>
+                <label class="chk"><input data-field="gripDelivery" type="checkbox"/>Доставка грипа</label>
+            </div>
+        </section>
+    </form>
+
+    <aside class="result" aria-label="Результат расчёта" aria-live="polite" aria-busy="false" id="result">
+        <div class="summary">
+            <div class="summary-head">
+                <div class="total-box">
+                    <span class="muted">Итого за смену</span>
+                    <span class="total"><span id="total">0</span><span class="total-unit">руб.</span></span>
+                </div>
+                <div class="who">
+                    <span class="who-role" id="role-name"></span>
+                    <span id="source-name"></span>
+                </div>
+            </div>
+            <p class="formula" id="formula"></p>
+        </div>
+
+        <div class="shift" id="shift" hidden>
+            <dl class="stats" id="stats"></dl>
+            <div class="stamps"><span id="start-stamp"></span><span id="end-stamp"></span></div>
+            <div class="bar" id="bar" role="img"></div>
+            <div class="legend" id="legend"></div>
+        </div>
+
+        <div class="table-box" id="table-box" hidden>
+            <table class="lines">
+                <thead>
+                <tr>
+                    <th scope="col">Статья</th>
+                    <th scope="col" class="r">Сколько</th>
+                    <th scope="col" class="r">Ставка</th>
+                    <th scope="col" class="r">Сумма</th>
+                </tr>
+                </thead>
+                <tbody id="lines"></tbody>
+                <tfoot>
+                <tr>
+                    <th scope="row" colspan="3">Итого, руб.</th>
+                    <td class="r" id="total-foot">0</td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <ul class="msgs" id="msgs"></ul>
+
+        <div class="actions">
+            <button type="button" class="act" id="copy">Скопировать расчёт</button>
+            <button type="button" class="act ghost" id="reset">Сбросить</button>
+        </div>
+    </aside>
+</main>
+
+<script src="~/js/estimator.js" asp-append-version="true"></script>
+</body>
+</html>
