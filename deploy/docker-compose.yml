@@ -1,0 +1,30 @@
+# Runs on the VPS in ~/pce. The deploy workflow copies this file, the Caddyfile and a generated .env
+# (IMAGE, TAG, DOMAIN) there, then runs `docker compose pull && docker compose up -d`.
+
+services:
+  app:
+    image: ${IMAGE}:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+    # No published ports: only Caddy is reachable from outside.
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

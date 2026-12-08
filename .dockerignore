@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+.git/
+.github/
+.idea/
+.claude/
+.vs/
+Docs/
+deploy/
+ProductionCostEstimator.Tests/

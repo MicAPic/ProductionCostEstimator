@@ -1,0 +1,122 @@
+# Tests the app, builds a Docker image into GHCR and deploys it to the VPS over SSH.
+#
+# Repository settings → Secrets and variables → Actions:
+#   Secrets:   VPS_HOST         VPS public IP or hostname
+#              VPS_USER         deploy user (member of the docker group)
+#              VPS_SSH_KEY      private key of that user (ed25519, no passphrase)
+#              VPS_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <VPS_HOST>`
+#   Variables: DUCKDNS_DOMAIN   e.g. pce-group11.duckdns.org
+#              VPS_PORT         SSH port (optional, default 22)
+
+name: Build and deploy to VPS
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+env:
+  DOTNET_VERSION: '10.0.x'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Test
+        run: dotnet test ProductionCostEstimator.sln --configuration Release
+
+  build:
+    runs-on: ubuntu-latest
+    needs: test
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: production
+      url: https://${{ vars.DUCKDNS_DOMAIN }}
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Write .env
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          DOMAIN: ${{ vars.DUCKDNS_DOMAIN }}
+        run: printf 'IMAGE=%s\nTAG=%s\nDOMAIN=%s\n' "$IMAGE" "$GITHUB_SHA" "$DOMAIN" > deploy/.env
+
+      - name: Copy deploy files
+        run: |
+          ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" 'mkdir -p ~/pce'
+          scp -P "$VPS_PORT" deploy/docker-compose.yml deploy/Caddyfile deploy/.env "$VPS_USER@$VPS_HOST:~/pce/"
+
+      - name: Pull and restart
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The token goes through stdin so it never appears in the remote command line.
+          printf '%s' "$GHCR_TOKEN" | ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" \
+            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+          ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" \
+            'cd ~/pce && docker compose pull && docker compose up -d --remove-orphans; status=$?; docker logout ghcr.io; docker image prune -f; exit $status'
